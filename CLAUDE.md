@@ -8,7 +8,7 @@ Auto-loaded into every Claude Code session in this repo. Keep short, keep curren
 and deployed (pushed 2026-10-13; see `git log` for the head). 520 backend tests passing (~14 min
 full run).**
 
-- **Live:** https://decibridge-production.up.railway.app (still on Railway; migration not started).
+- **Live:** https://decibridge-production.up.railway.app (Railway). 2026-10-28: invoice paid, round 5 (`2efbd53`) deployed, DB dumped and verified. Volume `decibridge-volume` now keeps `/app/media` (brief files) across deploys; briefs made before it have no files. Plan: move to a Kencang K-3 VPS with the user's patung-bali site, cancel Railway before 10 Nov. Details in auto-memory `decibridge-railway-billing`.
 - **Production now holds other people's work.** Students and the lecturer create cases there
   (`HF_ARNI_ACEI_DWIKA`, `HF_ARNI_ACEI_TANIA`, `NN_DEMO_HF_001`, `TRN_HF_ARNI_001_1`,
   `HF_ARNI_ACEI_0510`, ...). Never reset, reseed or overwrite a case you did not create. Every
