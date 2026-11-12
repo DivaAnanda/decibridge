@@ -17,7 +17,7 @@ full run).**
   `UAT_*` (five gate fixtures), `HF_ARNI_ACEI_001` (old validation-workbook values, 11/11 QC),
   `HF_ARNI_ACEI_004` (locked, flagged `requires_remediation`, NEVER DELETE).
 
-### ROUND 6 (`../Brief/Laporan Kendala Simpan EtD DeciBridge.docx`, tested 3 Nov on build 2efbd53) - built 2026-11-12, not committed yet
+### ROUND 6 (`../Brief/Laporan Kendala Simpan EtD DeciBridge.docx`, tested 3 Nov on build 2efbd53) - DONE: a65d1e3, deployed 2026-11-12 (8d0cbf3, Railway deployment 13bc0898)
 
 Report: on the EtD tab an unsaved domain edit gave no warning on domain switch, looked identical
 to saved data on return, and vanished on reload. Wanted before the research pilot (affects T1
