@@ -34,6 +34,7 @@ import {
   saveEconParameters,
 } from '../api/econ'
 import { useAuth } from '../auth/useAuth'
+import { useUnsavedChanges } from '../components/unsaved/useUnsavedChanges'
 import {
   ALTERNATIVE_LABEL,
   DATA_STATUS_COLOR,
@@ -176,7 +177,7 @@ export function EconTab({ caseId, caseIsLocked }: Props): JSX.Element {
 
   useEffect(() => {
     if (modelQuery.data) {
-      form.setValues({
+      const saved: EconModelPayload = {
         horizon_years: modelQuery.data.horizon_years,
         bia_horizon_years: modelQuery.data.bia_horizon_years ?? '',
         cost_discount_rate: modelQuery.data.cost_discount_rate,
@@ -184,7 +185,10 @@ export function EconTab({ caseId, caseIsLocked }: Props): JSX.Element {
         wtp_threshold: modelQuery.data.wtp_threshold,
         annual_budget_baseline: modelQuery.data.annual_budget_baseline ?? '',
         notes: modelQuery.data.notes,
-      })
+      }
+      // Saved values become the baseline, so isDirty() means "differs from the server".
+      form.setInitialValues(saved)
+      form.setValues(saved)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelQuery.data])
@@ -201,6 +205,12 @@ export function EconTab({ caseId, caseIsLocked }: Props): JSX.Element {
   // "Hitung" computes from what the server holds, so unsaved edits were silently
   // ignored. Tracking the difference lets Hitung save first.
   const isDirty = JSON.stringify(params) !== JSON.stringify(savedParams)
+  const isModelDirty = canEdit && form.isDirty()
+  const unsavedParts = [isModelDirty && 'model', isDirty && 'parameter'].filter(Boolean)
+  useUnsavedChanges(
+    unsavedParts.length > 0,
+    `Analisis Ekonomi: ${unsavedParts.join(' dan ')} belum disimpan`,
+  )
 
   const maxYears = Math.max(
     Number(form.values.horizon_years) || 1,
@@ -391,6 +401,11 @@ export function EconTab({ caseId, caseIsLocked }: Props): JSX.Element {
             </Grid>
             {canEdit && (
               <Group justify="flex-end" mt="md">
+                {isModelDirty && (
+                  <Text size="xs" c="orange">
+                    Ada perubahan model yang belum disimpan.
+                  </Text>
+                )}
                 <Button type="submit" leftSection={<IconDeviceFloppy size={16} />} loading={saveModel.isPending} variant="default">
                   Simpan Model
                 </Button>

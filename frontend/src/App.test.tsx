@@ -44,7 +44,7 @@ describe('App routing', () => {
   })
 
   it('redirects unauthenticated users to the login page', async () => {
-    renderApp('/')
+    renderApp('/dashboard')
     await waitFor(() => {
       expect(screen.getByText(/Masuk ke sistem pendukung keputusan KFT/i)).toBeInTheDocument()
     })

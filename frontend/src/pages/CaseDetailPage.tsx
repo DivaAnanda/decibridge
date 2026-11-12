@@ -56,6 +56,7 @@ import { RecommendationTab } from '../recommendation/RecommendationTab'
 import { ApprovalTab } from '../approval/ApprovalTab'
 import { PolicyBriefTab } from '../policy_brief/PolicyBriefTab'
 import { VersioningTab } from '../versioning/VersioningTab'
+import { useConfirmLeave } from '../components/unsaved/useUnsavedChanges'
 
 interface SummaryFieldProps {
   label: string
@@ -190,6 +191,22 @@ export function CaseDetailPage(): JSX.Element {
 
   const [pendingTransition, setPendingTransition] = useState<AllowedTransition | null>(null)
   const [reason, setReason] = useState('')
+  // Keyed by case so moving from one case to another starts on Ringkasan.
+  const [tabState, setTabState] = useState<{ caseId: string; tab: string | null }>({
+    caseId,
+    tab: 'overview',
+  })
+  const activeTab = tabState.caseId === caseId ? tabState.tab : 'overview'
+  const confirmLeave = useConfirmLeave()
+
+  // Tabs unmount on leave (keepMounted={false}), so leaving one with unsaved
+  // input would drop it silently.
+  const changeTab = (next: string | null): void => {
+    if (next === activeTab) return
+    void confirmLeave().then((leave) => {
+      if (leave) setTabState({ caseId, tab: next })
+    })
+  }
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['case', caseId],
@@ -289,7 +306,7 @@ export function CaseDetailPage(): JSX.Element {
       <IntegrityAlert caseDetail={data} />
       <RevisionAlert data={data} />
 
-      <Tabs defaultValue="overview" keepMounted={false}>
+      <Tabs key={data.case_id} value={activeTab} onChange={changeTab} keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="overview" leftSection={<IconFileText size={14} />}>
             Ringkasan

@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Badge,
   Box,
@@ -16,11 +14,10 @@ import {
   Textarea,
   Title,
 } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
-import { IconDeviceFloppy } from '@tabler/icons-react'
+import { IconArrowBackUp, IconDeviceFloppy } from '@tabler/icons-react'
 
-import { upsertAppraisal } from '../api/etd'
-import { useAuth } from '../auth/useAuth'
+import { draftValidity, type AppraisalDraft, type DomainStatus } from './drafts'
+import { DOMAIN_STATUS_COLOR, DOMAIN_STATUS_LABEL } from './DomainStatusIcon'
 import {
   CERTAINTY_COLOR,
   CERTAINTY_OPTIONS,
@@ -34,80 +31,36 @@ import {
 } from './types'
 
 interface Props {
-  caseId: string
-  caseIsLocked: boolean
+  canVote: boolean
+  readOnlyNote: string | null
   domain: EtDDomain
   references: ReferenceCitation[]
-  allAppraisals: EtDAppraisal[]
+  otherAppraisals: EtDAppraisal[]
   domainAggregate: DomainAggregate | undefined
+  draft: AppraisalDraft
+  status: DomainStatus
+  isSaving: boolean
+  onChange: (patch: Partial<AppraisalDraft>) => void
+  onSave: () => void
+  onDiscard: () => void
 }
 
 export function DomainCard({
-  caseId,
-  caseIsLocked,
+  canVote,
+  readOnlyNote,
   domain,
   references,
-  allAppraisals,
+  otherAppraisals,
   domainAggregate,
+  draft,
+  status,
+  isSaving,
+  onChange,
+  onSave,
+  onDiscard,
 }: Props): JSX.Element {
-  const { user, hasRole } = useAuth()
-  const canVote = !caseIsLocked && user !== null && hasRole('kft_member', 'ketua_kft')
-  const queryClient = useQueryClient()
-
-  const myAppraisal = allAppraisals.find(
-    (a) => a.domain_slug === domain.slug && a.member.id === user?.id,
-  )
-  const otherAppraisals = allAppraisals.filter(
-    (a) => a.domain_slug === domain.slug && a.member.id !== user?.id,
-  )
-
-  // Round 3: an unappraised domain starts blank. Defaulting to 50 ("Tidak
-  // pasti") and "moderate" meant a member could save an unread domain and have
-  // the system record those defaults as a genuine KFT judgement.
-  const [judgement, setJudgement] = useState<Judgement | null>(myAppraisal?.judgement ?? null)
-  const [certainty, setCertainty] = useState<Certainty | null>(myAppraisal?.certainty ?? null)
-  const [narrative, setNarrative] = useState(myAppraisal?.narrative ?? '')
-  const [refIds, setRefIds] = useState<string[]>(
-    myAppraisal?.references.map((r) => String(r.id)) ?? [],
-  )
-
-  useEffect(() => {
-    if (myAppraisal) {
-      setJudgement(myAppraisal.judgement)
-      setCertainty(myAppraisal.certainty)
-      setNarrative(myAppraisal.narrative)
-      setRefIds(myAppraisal.references.map((r) => String(r.id)))
-    }
-  }, [myAppraisal])
-
-  const isAppraised = judgement !== null && certainty !== null
-  // The backend requires a citation or a written rationale, so surface that
-  // here rather than letting the member discover it as a 400.
-  const isJustified = refIds.length > 0 || narrative.trim().length > 0
-  const canSave = isAppraised && isJustified
-
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      if (judgement === null || certainty === null) {
-        return Promise.reject(new Error('Penilaian belum dipilih.'))
-      }
-      return upsertAppraisal(caseId, {
-        domain_slug: domain.slug,
-        judgement,
-        certainty,
-        narrative,
-        reference_ids: refIds.map((s) => Number(s)),
-      })
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['etd', caseId, 'appraisals'] })
-      void queryClient.invalidateQueries({ queryKey: ['etd', caseId, 'summary'] })
-      notifications.show({ color: 'teal', message: `Penilaian Anda untuk domain "${domain.display_name_id}" disimpan.` })
-    },
-    onError: () => {
-      notifications.show({ color: 'red', message: 'Gagal menyimpan penilaian.' })
-    },
-  })
+  const { isAppraised, isJustified, canSave } = draftValidity(draft)
+  const isDirty = status === 'unsaved'
 
   const refOptions = references.map((r) => ({
     value: String(r.id),
@@ -119,9 +72,16 @@ export function DomainCard({
       <Stack gap="md">
         <Box>
           <Group justify="space-between">
-            <Title order={4}>
-              {domain.order}. {domain.display_name_id}
-            </Title>
+            <Group gap="xs">
+              <Title order={4}>
+                {domain.order}. {domain.display_name_id}
+              </Title>
+              {canVote && (
+                <Badge color={DOMAIN_STATUS_COLOR[status]} variant="light">
+                  {DOMAIN_STATUS_LABEL[status]}
+                </Badge>
+              )}
+            </Group>
             {domainAggregate && domainAggregate.appraisal_count > 0 && (
               <Badge variant="light" size="lg">
                 Skor: {domainAggregate.combined_domain_score ?? '—'} · {domainAggregate.appraisal_count} suara
@@ -142,86 +102,98 @@ export function DomainCard({
           )}
         </Box>
 
-        {!canVote && (
+        {!canVote && readOnlyNote && (
           <Text size="xs" c="dimmed">
-            {caseIsLocked
-              ? 'Kasus terkunci — penilaian read-only.'
-              : 'Hanya Anggota KFT atau Ketua KFT yang dapat memberikan penilaian.'}
+            {readOnlyNote}
           </Text>
         )}
 
         {canVote && (
-          <fieldset disabled={!canVote} style={{ border: 'none', padding: 0, margin: 0 }}>
-            <Stack gap="md">
-              <Radio.Group
-                label="Penilaian Anda"
-                value={judgement === null ? null : String(judgement)}
-                onChange={(v) => setJudgement(Number(v) as Judgement)}
-              >
-                <Group gap="md" mt="xs">
-                  {JUDGEMENT_OPTIONS.map((opt) => (
-                    <Radio key={opt.value} value={String(opt.value)} label={opt.label} />
-                  ))}
-                </Group>
-              </Radio.Group>
-
-              <Grid>
-                <Grid.Col span={{ base: 12, sm: 6 }}>
-                  <Select
-                    label="Kepastian bukti (GRADE)"
-                    data={CERTAINTY_OPTIONS}
-                    value={certainty}
-                    placeholder="Pilih tingkat kepastian..."
-                    data-testid="certainty-select"
-                    onChange={(v) => setCertainty(v as Certainty | null)}
-                    allowDeselect={false}
-                  />
-                </Grid.Col>
-                <Grid.Col span={{ base: 12, sm: 6 }}>
-                  <MultiSelect
-                    label="Referensi pendukung"
-                    placeholder={refOptions.length === 0 ? 'Belum ada referensi' : 'Pilih...'}
-                    data={refOptions}
-                    value={refIds}
-                    onChange={setRefIds}
-                    searchable
-                    disabled={refOptions.length === 0}
-                  />
-                </Grid.Col>
-              </Grid>
-
-              <Textarea
-                label="Pertimbangan (narasi)"
-                placeholder="Penjelasan singkat alasan penilaian Anda..."
-                autosize
-                minRows={2}
-                value={narrative}
-                onChange={(e) => setNarrative(e.currentTarget.value)}
-              />
-
-              <Group justify="flex-end" align="center">
-                {!isAppraised && (
-                  <Text size="xs" c="dimmed">
-                    Pilih penilaian dan tingkat kepastian terlebih dahulu.
-                  </Text>
-                )}
-                {isAppraised && !isJustified && (
-                  <Text size="xs" c="dimmed">
-                    Pilih minimal satu referensi, atau tuliskan pertimbangan sebagai
-                    justifikasi.
-                  </Text>
-                )}
-                <Button
-                  leftSection={<IconDeviceFloppy size={16} />}
-                  loading={saveMutation.isPending}
-                  disabled={!canSave}
-                  onClick={() => saveMutation.mutate()}
-                >
-                  Simpan Penilaian Saya
-                </Button>
+          <Stack gap="md">
+            <Radio.Group
+              label="Penilaian Anda"
+              value={draft.judgement === null ? null : String(draft.judgement)}
+              onChange={(v) => onChange({ judgement: Number(v) as Judgement })}
+            >
+              <Group gap="md" mt="xs">
+                {JUDGEMENT_OPTIONS.map((opt) => (
+                  <Radio key={opt.value} value={String(opt.value)} label={opt.label} />
+                ))}
               </Group>
-            </Stack>
-          </fieldset>
+            </Radio.Group>
+
+            <Grid>
+              <Grid.Col span={{ base: 12, sm: 6 }}>
+                <Select
+                  label="Kepastian bukti (GRADE)"
+                  data={CERTAINTY_OPTIONS}
+                  value={draft.certainty}
+                  placeholder="Pilih tingkat kepastian..."
+                  data-testid="certainty-select"
+                  onChange={(v) => onChange({ certainty: v as Certainty | null })}
+                  allowDeselect={false}
+                />
+              </Grid.Col>
+              <Grid.Col span={{ base: 12, sm: 6 }}>
+                <MultiSelect
+                  label="Referensi pendukung"
+                  placeholder={refOptions.length === 0 ? 'Belum ada referensi' : 'Pilih...'}
+                  data={refOptions}
+                  value={draft.refIds}
+                  onChange={(refIds) => onChange({ refIds })}
+                  searchable
+                  disabled={refOptions.length === 0}
+                />
+              </Grid.Col>
+            </Grid>
+
+            <Textarea
+              label="Pertimbangan (narasi)"
+              placeholder="Penjelasan singkat alasan penilaian Anda..."
+              autosize
+              minRows={2}
+              value={draft.narrative}
+              onChange={(e) => onChange({ narrative: e.currentTarget.value })}
+            />
+
+            <Group justify="flex-end" align="center">
+              {isDirty && (
+                <Text size="xs" c="orange" fw={500}>
+                  Ada perubahan yang belum disimpan.
+                </Text>
+              )}
+              {!isAppraised && (
+                <Text size="xs" c="dimmed">
+                  Pilih penilaian dan tingkat kepastian terlebih dahulu.
+                </Text>
+              )}
+              {isAppraised && !isJustified && (
+                <Text size="xs" c="dimmed">
+                  Pilih minimal satu referensi, atau tuliskan pertimbangan sebagai
+                  justifikasi.
+                </Text>
+              )}
+              {isDirty && (
+                <Button
+                  variant="subtle"
+                  color="gray"
+                  leftSection={<IconArrowBackUp size={16} />}
+                  onClick={onDiscard}
+                  disabled={isSaving}
+                >
+                  Batalkan perubahan
+                </Button>
+              )}
+              <Button
+                leftSection={<IconDeviceFloppy size={16} />}
+                loading={isSaving}
+                disabled={!canSave || !isDirty}
+                onClick={onSave}
+              >
+                Simpan Penilaian Saya
+              </Button>
+            </Group>
+          </Stack>
         )}
 
         {otherAppraisals.length > 0 && (

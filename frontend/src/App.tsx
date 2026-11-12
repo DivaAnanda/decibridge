@@ -24,6 +24,7 @@ import {
   IconUsersGroup,
 } from '@tabler/icons-react'
 
+import { useConfirmLeave } from './components/unsaved/useUnsavedChanges'
 import { LoginPage } from './pages/LoginPage'
 import { LandingPage } from './pages/LandingPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -48,6 +49,7 @@ function NotFoundPage() {
 function UserMenu() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const confirmLeave = useConfirmLeave()
 
   if (!user) return null
 
@@ -77,8 +79,12 @@ function UserMenu() {
           color="red"
           leftSection={<IconLogout size={14} />}
           onClick={async () => {
-            await logout()
-            navigate('/login', { replace: true })
+            if (!(await confirmLeave())) return
+            try {
+              await logout()
+            } finally {
+              navigate('/login', { replace: true })
+            }
           }}
         >
           Keluar

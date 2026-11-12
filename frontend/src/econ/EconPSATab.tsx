@@ -16,6 +16,7 @@ import {
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconChartDots, IconPlayerPlay } from '@tabler/icons-react'
+import { useUnsavedChanges } from '../components/unsaved/useUnsavedChanges'
 import {
   CartesianGrid,
   Line,
@@ -116,6 +117,7 @@ export function EconPSATab({ caseId, caseIsLocked }: Props): JSX.Element {
   const [missing, setMissing] = useState<string[]>([])
   // The run reads what is stored, so unsaved distribution edits would be ignored.
   const [distributionsDirty, setDistributionsDirty] = useState(false)
+  useUnsavedChanges(distributionsDirty, 'PSA: distribusi parameter belum disimpan')
 
   const resultQuery = useQuery({
     queryKey: ['econ', caseId, 'psa'],

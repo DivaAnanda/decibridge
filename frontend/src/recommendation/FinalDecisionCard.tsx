@@ -19,6 +19,7 @@ import { IconGavel } from '@tabler/icons-react'
 
 import { listFinalDecisions, recordFinalDecision } from '../api/recommendation'
 import { useAuth } from '../auth/useAuth'
+import { useUnsavedChanges } from '../components/unsaved/useUnsavedChanges'
 import {
   FINAL_DECISION_COLOR,
   FINAL_DECISION_OPTIONS,
@@ -91,6 +92,8 @@ export function FinalDecisionCard({
 
   const [decision, setDecision] = useState<FinalDecisionType | null>(null)
   const [reason, setReason] = useState('')
+  const isDirty = canRecord && (decision !== null || reason.trim().length > 0)
+  useUnsavedChanges(isDirty, 'Keputusan Final KFT belum disimpan')
 
   const decisionsQuery = useQuery({
     queryKey: ['final-decisions', caseId],
@@ -182,7 +185,12 @@ export function FinalDecisionCard({
             minRows={3}
             autosize
           />
-          <Group justify="flex-end">
+          <Group justify="flex-end" align="center">
+            {isDirty && (
+              <Text size="xs" c="orange">
+                Keputusan belum disimpan.
+              </Text>
+            )}
             <Button
               leftSection={<IconGavel size={16} />}
               onClick={() => decision && recordMutation.mutate({ decision, reason: reason.trim() })}

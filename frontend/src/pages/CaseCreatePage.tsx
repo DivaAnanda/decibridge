@@ -21,6 +21,7 @@ import { notifications } from '@mantine/notifications'
 import { IconArrowLeft } from '@tabler/icons-react'
 
 import { createCase } from '../api/cases'
+import { useUnsavedChanges } from '../components/unsaved/useUnsavedChanges'
 import { PERSPECTIVE_LABEL_ID, type CaseCreateInput } from '../cases/types'
 
 const PERSPECTIVE_OPTIONS = Object.entries(PERSPECTIVE_LABEL_ID).map(([value, label]) => ({
@@ -75,10 +76,13 @@ export function CaseCreatePage() {
     },
   })
 
+  const markSaved = useUnsavedChanges(form.isDirty(), 'Formulir kasus baru belum disimpan')
+
   const mutation = useMutation({
     mutationFn: (payload: CaseCreateInput) => createCase(payload),
     onSuccess: (data) => {
       notifications.show({ color: 'teal', message: `Kasus ${data.case_id} berhasil dibuat.` })
+      markSaved()
       navigate(`/cases/${data.case_id}`, { replace: true })
     },
     onError: (err: { response?: { data?: Record<string, unknown> } }) => {

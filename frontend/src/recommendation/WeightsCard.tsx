@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Badge,
@@ -19,10 +19,17 @@ import { IconDeviceFloppy } from '@tabler/icons-react'
 import { getWeightsSummary, listWeights, upsertWeights } from '../api/recommendation'
 import { listDomains } from '../api/etd'
 import { useAuth } from '../auth/useAuth'
+import { useUnsavedChanges } from '../components/unsaved/useUnsavedChanges'
+import type { DomainWeightVote } from './types'
 
 interface Props {
   caseId: string
   caseIsLocked: boolean
+}
+
+function sameWeights(a: Record<string, number>, b: Record<string, number>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
 }
 
 export function WeightsCard({ caseId, caseIsLocked }: Props): JSX.Element {
@@ -43,18 +50,30 @@ export function WeightsCard({ caseId, caseIsLocked }: Props): JSX.Element {
     queryFn: () => getWeightsSummary(caseId, method),
   })
 
-  useEffect(() => {
-    if (!votesQuery.data || !user) return
+  const savedWeights = useMemo<Record<string, number>>(() => {
     const mine: Record<string, number> = {}
-    for (const v of votesQuery.data) {
-      if (v.member.id === user.id) mine[v.domain_slug] = v.weight
+    for (const v of votesQuery.data ?? []) {
+      if (v.member.id === user?.id) mine[v.domain_slug] = v.weight
     }
-    if (Object.keys(mine).length > 0) setMyWeights(mine)
-  }, [votesQuery.data, user])
+    return mine
+  }, [votesQuery.data, user?.id])
+
+  useEffect(() => {
+    if (Object.keys(savedWeights).length > 0) setMyWeights(savedWeights)
+  }, [savedWeights])
+
+  const isDirty = canVote && !sameWeights(myWeights, savedWeights)
+  useUnsavedChanges(isDirty, 'Bobot Domain EtD: bobot Anda belum disimpan')
 
   const saveMutation = useMutation({
     mutationFn: () => upsertWeights(caseId, myWeights),
-    onSuccess: () => {
+    onSuccess: (mine) => {
+      // The response is this member's votes; caching them at once stops the
+      // form reading as unsaved until the refetch lands.
+      queryClient.setQueryData<DomainWeightVote[]>(
+        ['recommendation', caseId, 'weights'],
+        (old = []) => [...old.filter((v) => v.member.id !== user?.id), ...mine],
+      )
       void queryClient.invalidateQueries({ queryKey: ['recommendation', caseId, 'weights'] })
       void queryClient.invalidateQueries({ queryKey: ['recommendation', caseId, 'latest'] })
       void queryClient.invalidateQueries({
@@ -169,6 +188,11 @@ export function WeightsCard({ caseId, caseIsLocked }: Props): JSX.Element {
 
       {canVote && (
         <Group justify="flex-end" mt="md" align="center">
+          {isDirty && (
+            <Text size="xs" c="orange">
+              Ada perubahan bobot yang belum disimpan.
+            </Text>
+          )}
           {!allDomainsWeighted && (
             <Text size="xs" c="dimmed">
               {weightedCount}/{domains.length} domain diisi — geser setiap slider untuk
