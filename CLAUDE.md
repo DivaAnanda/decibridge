@@ -17,7 +17,36 @@ full run).**
   `UAT_*` (five gate fixtures), `HF_ARNI_ACEI_001` (old validation-workbook values, 11/11 QC),
   `HF_ARNI_ACEI_004` (locked, flagged `requires_remediation`, NEVER DELETE).
 
-### ROUND 5 (WhatsApp from Pak Anom, 2026-10-26) - DONE: committed 4e42330 (app) and 31ca3e2 (manual), NOT PUSHED yet; push when the user says
+### ROUND 6 (`../Brief/Laporan Kendala Simpan EtD DeciBridge.docx`, tested 3 Nov on build 2efbd53) - built 2026-11-12, not committed yet
+
+Report: on the EtD tab an unsaved domain edit gave no warning on domain switch, looked identical
+to saved data on return, and vanished on reload. Wanted before the research pilot (affects T1
+decision quality, T3 EtD completeness, T4 time on task, T5 SUS). User decisions: **no autosave**
+(every save is an audited, deliberate appraisal), and apply the same guard to every other form.
+
+As built (frontend only):
+- `components/unsaved/`: `UnsavedChangesProvider` (in `main.tsx`) keeps a registry of unsaved
+  forms. In-app navigation is blocked with a dialog via `useBlocker`, reload/close gets the
+  browser prompt (`beforeunload`), and `useConfirmLeave()` asks before case-tab switches and
+  logout. `main.tsx` now uses `createBrowserRouter` with one `path: '*'` route so `useBlocker`
+  works; `App` keeps its own `<Routes>`. **Any new form must call
+  `useUnsavedChanges(isDirty, label)`**, otherwise leaving its tab drops input silently.
+- EtD: drafts per domain live in `etd/useEtDDrafts.ts` (pure logic in `etd/drafts.ts`);
+  `DomainCard` is controlled. Status per domain (Tersimpan / Belum disimpan / Belum diisi) in
+  the list and the card header, "Penilaian Anda: n / 9 domain tersimpan", "Batalkan perubahan",
+  Save disabled when nothing changed. Leaving a dirty domain opens `UnsavedDomainModal` (Simpan
+  lalu pindah / Buang perubahan / Tetap di sini).
+- Also registered: Analisis Ekonomi model + parameters (`EconTab` now `setInitialValues` from
+  the server so `form.isDirty()` is meaningful, plus a marker), PSA distributions, Bobot
+  Domain EtD (new marker), Keputusan Final KFT (new marker), new-case form (`markSaved()` before
+  navigating after create). Pop-up forms (references, CBA, signature, transition reason) are
+  left alone: closing a dialog discards by convention.
+- The report's interim check "Domain Terisi 9/9" counts domains with an appraisal from ANY
+  member and does not catch an edited-but-unsaved domain that was saved before; the new
+  per-member counter is the reliable check.
+- Tests: `etd/drafts.test.ts`, `etd/EtDTab.test.tsx`, `components/unsaved/UnsavedChangesProvider.test.tsx`.
+
+### ROUND 5 (WhatsApp from Pak Anom, 2026-10-26) - DONE and deployed (2efbd53, 2026-10-28)
 
 **Item 5 as built (2026-10-26):** `apps/cases/permissions.VIEWER_ROLES` now means "may read case
 content" and no longer holds ADMIN_IT; every analysis app imports it, so econ/CEA/BIA/EtD/
@@ -161,6 +190,8 @@ Panduan, not invented:
 | `revisi final.docx` | Round 4: eight items. Done except what the new spec below replaces. |
 | `23092026_DeciBridge_Panduan_Detail_Role_Workflow_dan_Kasus_End_to_End.docx` | **NEW SPEC, not yet implemented.** See below. |
 | `DeciBridge_Demo_Training_Package.xlsx` | Synthetic training case + instructor key. Loaded as `DB_DEMO_HF_001`. |
+| *(WhatsApp, 2026-10-26)* | Round 5: five small functions in existing menus. Done, deployed 2efbd53. |
+| `Laporan Kendala Simpan EtD DeciBridge.docx` | Round 6 (test of 3 Nov): unsaved EtD input lost without warning. Built 2026-11-12 (see ROUND 6). |
 
 ### What the lecturer asked for last (WhatsApp, early Oct) - manual book BUILT 2026-10-13
 
@@ -294,10 +325,13 @@ Entrypoint on every deploy: `migrate`, `create_test_users`, `backfill_decision_s
     newlines; use the Write/Edit tools for such content.
 13. `compose` builds with `context: ./backend` and `./frontend`, so each needs its own
     `.dockerignore`; the repo-root one does not apply.
-14. `npx vitest run` in `frontend/` shows two failures that predate round 4: Vitest collects the
+14. (Fixed 2026-11-12: `vitest.setup.ts` stubs `matchMedia`/`ResizeObserver`, `e2e/**` is excluded,
+    `App.test.tsx` points at `/dashboard`; the whole suite passes.) Before that, `npx vitest run` in `frontend/` showed two failures that predate round 4: Vitest collects the
     Playwright spec `e2e/smoke.spec.ts`, and `App.test.tsx` needs a `window.matchMedia` stub.
     `src/econ/psaDistribution.test.ts` is the frontend suite that is expected to pass.
-15. Case tabs use `keepMounted={false}`: leaving a tab unmounts it, so unsaved edits in it are lost
+15. Case tabs use `keepMounted={false}`: leaving a tab unmounts it. Unsaved edits survive only
+    because the tab switch asks first (`useConfirmLeave`) for forms registered with
+    `useUnsavedChanges` (round 6). Without that, unsaved edits in it are lost
     and its queries refetch on return only if older than the 30 s `staleTime` or invalidated.
 16. **Never automate Microsoft Word on this machine** (`docx2pdf`, `win32com`). It attaches to
     the Word window the user already has open, opens files in it, and `docx2pdf` calls
