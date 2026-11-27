@@ -15,6 +15,7 @@ from .serializers import (
     LogoutSerializer,
     UserSerializer,
 )
+from .tokens import issue_tokens
 
 
 class LoginView(TokenObtainPairView):
@@ -56,5 +57,6 @@ class ChangePasswordView(APIView):
     def post(self, request: Request) -> Response:
         serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response({"detail": "Password updated."})
+        user = serializer.save()
+        # This session continues on a fresh pair; all older ones were revoked.
+        return Response({"detail": "Kata sandi diperbarui.", **issue_tokens(user)})

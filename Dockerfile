@@ -28,6 +28,11 @@ COPY frontend/ ./
 ARG VITE_API_BASE_URL=/api/v1
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 
+# Railway passes a service variable of the same name; "false" hides the demo
+# accounts on the login and landing pages (frontend/src/config/demoMode.ts).
+ARG VITE_SHOW_DEMO_CREDENTIALS=true
+ENV VITE_SHOW_DEMO_CREDENTIALS=$VITE_SHOW_DEMO_CREDENTIALS
+
 # Stamps the build so a reviewer can tie a finding to a specific deploy.
 ARG RAILWAY_GIT_COMMIT_SHA=
 ENV RAILWAY_GIT_COMMIT_SHA=$RAILWAY_GIT_COMMIT_SHA

@@ -23,6 +23,15 @@ export async function getMe(): Promise<AuthUser> {
   return data
 }
 
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  // The server ends every older session and hands this one a fresh pair.
+  const { data } = await apiClient.post<{ access: string; refresh: string }>(
+    '/auth/password/change/',
+    { current_password: currentPassword, new_password: newPassword },
+  )
+  tokenStorage.set(data.access, data.refresh)
+}
+
 export async function refreshToken(): Promise<string> {
   const refresh = tokenStorage.getRefresh()
   if (!refresh) throw new Error('No refresh token')

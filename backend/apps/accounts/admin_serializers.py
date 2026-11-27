@@ -3,9 +3,9 @@
 The brief scopes Admin IT to "hanya mengelola sistem" and explicitly bars the
 role from clinical judgement, so this module touches accounts and nothing else.
 
-Passwords are never set here. An administrator can force a change at next
-sign-in, but never chooses, sees, or transmits a password on another user's
-behalf.
+An administrator never chooses another user's password. A new account gets a
+system-generated first password, shown once (see `provisioning`), and must
+replace it at first sign-in; an existing account can be forced to do the same.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from rest_framework import serializers
 from apps.core.privacy import MaskedIPField
 
 from .models import Role, RoleSlug
+from .provisioning import normalise_email
 
 User = get_user_model()
 
@@ -45,6 +46,45 @@ class AdminUserSerializer(serializers.ModelSerializer):
         return sorted(obj.role_slugs)
 
 
+def _known_roles(value: list[str]) -> list[str]:
+    unique = sorted(set(value))
+    known = set(Role.objects.filter(slug__in=unique).values_list("slug", flat=True))
+    missing = [s for s in unique if s not in known]
+    if missing:
+        raise serializers.ValidationError(
+            f"Role belum terdaftar di sistem: {', '.join(missing)}."
+        )
+    return unique
+
+
+class AdminUserCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(max_length=180)
+    nip = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
+    institution = serializers.CharField(
+        max_length=180, required=False, allow_blank=True, default=""
+    )
+    roles = serializers.ListField(
+        child=serializers.ChoiceField(choices=RoleSlug.choices),
+        allow_empty=False,
+        error_messages={"empty": "Pilih minimal satu role."},
+    )
+
+    def validate_email(self, value: str) -> str:
+        email = normalise_email(value)
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError("Email sudah terdaftar.")
+        return email
+
+    def validate_full_name(self, value: str) -> str:
+        if not value.strip():
+            raise serializers.ValidationError("Nama lengkap wajib diisi.")
+        return value.strip()
+
+    def validate_roles(self, value: list[str]) -> list[str]:
+        return _known_roles(value)
+
+
 class AdminUserUpdateSerializer(serializers.Serializer):
     """Partial update of the two things an administrator may change."""
 
@@ -56,14 +96,7 @@ class AdminUserUpdateSerializer(serializers.Serializer):
     )
 
     def validate_roles(self, value: list[str]) -> list[str]:
-        unique = sorted(set(value))
-        known = set(Role.objects.filter(slug__in=unique).values_list("slug", flat=True))
-        missing = [s for s in unique if s not in known]
-        if missing:
-            raise serializers.ValidationError(
-                f"Role belum terdaftar di sistem: {', '.join(missing)}."
-            )
-        return unique
+        return _known_roles(value)
 
     def validate(self, attrs: dict) -> dict:
         if not attrs:

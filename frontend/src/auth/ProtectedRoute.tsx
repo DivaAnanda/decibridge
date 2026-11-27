@@ -10,8 +10,10 @@ interface Props {
   roles?: RoleSlug[]
 }
 
+export const CHANGE_PASSWORD_PATH = '/ganti-kata-sandi'
+
 export function ProtectedRoute({ children, roles }: Props) {
-  const { isAuthenticated, isLoading, hasRole } = useAuth()
+  const { user, isAuthenticated, isLoading, hasRole } = useAuth()
   const location = useLocation()
 
   if (isLoading) {
@@ -24,6 +26,11 @@ export function ProtectedRoute({ children, roles }: Props) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  // New accounts and forced resets: the server refuses everything else anyway.
+  if (user?.must_change_password && location.pathname !== CHANGE_PASSWORD_PATH) {
+    return <Navigate to={CHANGE_PASSWORD_PATH} replace />
   }
 
   if (roles && roles.length > 0 && !hasRole(...roles)) {

@@ -47,3 +47,32 @@ export interface LoginHistoryEntry {
   metadata: Record<string, unknown> | null
   ip_address: string | null
 }
+
+export interface AdminUserCreate {
+  email: string
+  full_name: string
+  nip: string
+  institution: string
+  roles: RoleSlug[]
+}
+
+/** A new account as returned once at creation, with its first password. */
+export interface CreatedUser extends AdminUser {
+  temporary_password: string
+}
+
+export interface ImportRow {
+  row: number
+  email: string
+  full_name: string
+  roles: RoleSlug[]
+  nip: string
+  institution: string
+  errors: string[]
+}
+
+export interface ImportPreview {
+  rows: ImportRow[]
+  valid_count: number
+  error_count: number
+}

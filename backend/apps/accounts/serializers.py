@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import Role, User
+from .tokens import PASSWORD_CLAIM, password_fingerprint, revoke_refresh_tokens
 
 
 class RoleSerializer(serializers.ModelSerializer):
@@ -53,11 +54,16 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate_current_password(self, value: str) -> str:
         user = self.context["request"].user
         if not user.check_password(value):
-            raise serializers.ValidationError("Current password is incorrect.")
+            raise serializers.ValidationError("Kata sandi saat ini salah.")
         return value
 
     def validate_new_password(self, value: str) -> str:
-        password_validation.validate_password(value, self.context["request"].user)
+        user = self.context["request"].user
+        if user.check_password(value):
+            raise serializers.ValidationError(
+                "Kata sandi baru harus berbeda dari kata sandi saat ini."
+            )
+        password_validation.validate_password(value, user)
         return value
 
     def save(self, **kwargs) -> User:
@@ -65,6 +71,8 @@ class ChangePasswordSerializer(serializers.Serializer):
         user.set_password(self.validated_data["new_password"])
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
+        # Ends every other session, including any opened with a first password.
+        revoke_refresh_tokens(user)
         return user
 
 
@@ -79,6 +87,12 @@ class DeciBridgeTokenObtainPairSerializer(TokenObtainPairSerializer):
     login. SimpleJWT does not fire this signal by default because it bypasses
     Django's `login()` helper.
     """
+
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token[PASSWORD_CLAIM] = password_fingerprint(user)
+        return token
 
     def validate(self, attrs: dict) -> dict:
         data = super().validate(attrs)

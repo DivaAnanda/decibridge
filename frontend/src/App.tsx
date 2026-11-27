@@ -18,6 +18,7 @@ import { useDisclosure } from '@mantine/hooks'
 import {
   IconLogout,
   IconUser,
+  IconKey,
   IconHome,
   IconFolders,
   IconActivity,
@@ -30,9 +31,10 @@ import { LandingPage } from './pages/LandingPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { CasesPage } from './pages/CasesPage'
 import { AdminUsersPage } from './pages/AdminUsersPage'
+import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { CaseDetailPage } from './pages/CaseDetailPage'
 import { CaseCreatePage } from './pages/CaseCreatePage'
-import { ProtectedRoute } from './auth/ProtectedRoute'
+import { CHANGE_PASSWORD_PATH, ProtectedRoute } from './auth/ProtectedRoute'
 import { useAuth } from './auth/useAuth'
 
 function NotFoundPage() {
@@ -73,6 +75,12 @@ function UserMenu() {
         <Menu.Label>{user.email}</Menu.Label>
         <Menu.Item leftSection={<IconUser size={14} />} disabled>
           Profil (segera)
+        </Menu.Item>
+        <Menu.Item
+          leftSection={<IconKey size={14} />}
+          onClick={() => navigate(CHANGE_PASSWORD_PATH)}
+        >
+          Ganti kata sandi
         </Menu.Item>
         <Menu.Divider />
         <Menu.Item
@@ -182,6 +190,7 @@ export default function App() {
                 <Route path="/cases/new" element={<CaseCreatePage />} />
                 <Route path="/cases/:caseId" element={<CaseDetailPage />} />
                 <Route path="/administrasi/pengguna" element={<AdminUsersPage />} />
+                <Route path={CHANGE_PASSWORD_PATH} element={<ChangePasswordPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </AppLayout>

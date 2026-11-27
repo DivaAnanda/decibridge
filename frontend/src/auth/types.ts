@@ -23,6 +23,7 @@ export interface AuthUser {
   is_superuser: boolean
   date_joined: string
   last_login: string | null
+  must_change_password: boolean
   roles: Role[]
 }
 

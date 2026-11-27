@@ -18,11 +18,28 @@ import {
   Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { IconHistory, IconKey, IconSearch, IconUsers } from '@tabler/icons-react'
+import {
+  IconFileSpreadsheet,
+  IconHistory,
+  IconKey,
+  IconRefresh,
+  IconSearch,
+  IconUserPlus,
+  IconUsers,
+} from '@tabler/icons-react'
 
-import { forcePasswordReset, listLoginHistory, listUsers, updateUser } from '../api/admin'
+import {
+  forcePasswordReset,
+  issueTemporaryPassword,
+  listLoginHistory,
+  listUsers,
+  updateUser,
+} from '../api/admin'
 import { useAuth } from '../auth/useAuth'
-import { ROLE_OPTIONS, type AdminUser, type RoleSlug } from '../admin/types'
+import { CreateUserModal } from '../admin/CreateUserModal'
+import { CredentialsModal } from '../admin/CredentialsModal'
+import { ImportUsersModal } from '../admin/ImportUsersModal'
+import { ROLE_OPTIONS, type AdminUser, type CreatedUser, type RoleSlug } from '../admin/types'
 
 function errorMessage(err: unknown): string {
   const data = (err as { response?: { data?: Record<string, unknown> } }).response?.data
@@ -32,7 +49,13 @@ function errorMessage(err: unknown): string {
   return String(first ?? 'Terjadi kesalahan.')
 }
 
-function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }): JSX.Element {
+interface UserRowProps {
+  user: AdminUser
+  isSelf: boolean
+  onCredentials: (users: CreatedUser[]) => void
+}
+
+function UserRow({ user, isSelf, onCredentials }: UserRowProps): JSX.Element {
   const queryClient = useQueryClient()
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
 
@@ -57,6 +80,22 @@ function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }): JSX.El
     },
     onError: (err) => notifications.show({ color: 'orange', message: errorMessage(err) }),
   })
+
+  const reissue = useMutation({
+    mutationFn: () => issueTemporaryPassword(user.id),
+    onSuccess: (created) => {
+      invalidate()
+      onCredentials([created])
+    },
+    onError: (err) => notifications.show({ color: 'red', message: errorMessage(err) }),
+  })
+
+  const confirmReissue = (): void => {
+    const ok = window.confirm(
+      `Buat kata sandi awal baru untuk ${user.email}? Kata sandi lama langsung tidak berlaku.`,
+    )
+    if (ok) reissue.mutate()
+  }
 
   return (
     <Table.Tr>
@@ -110,21 +149,34 @@ function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }): JSX.El
         </Stack>
       </Table.Td>
       <Table.Td>
-        {user.must_change_password ? (
-          <Badge color="orange" variant="light" size="sm">
-            Wajib ganti sandi
-          </Badge>
-        ) : (
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={<IconKey size={14} />}
-            loading={reset.isPending}
-            onClick={() => reset.mutate()}
-          >
-            Paksa ganti sandi
-          </Button>
-        )}
+        <Stack gap={4} align="flex-start">
+          {user.must_change_password ? (
+            <Badge color="orange" variant="light" size="sm">
+              Wajib ganti sandi
+            </Badge>
+          ) : (
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconKey size={14} />}
+              loading={reset.isPending}
+              onClick={() => reset.mutate()}
+            >
+              Paksa ganti sandi
+            </Button>
+          )}
+          {!isSelf && (
+            <Button
+              size="xs"
+              variant="subtle"
+              leftSection={<IconRefresh size={14} />}
+              loading={reissue.isPending}
+              onClick={confirmReissue}
+            >
+              Sandi awal baru
+            </Button>
+          )}
+        </Stack>
       </Table.Td>
     </Table.Tr>
   )
@@ -132,7 +184,18 @@ function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }): JSX.El
 
 function UsersTab(): JSX.Element {
   const { user } = useAuth()
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [credentials, setCredentials] = useState<CreatedUser[] | null>(null)
+
+  const showCredentials = (users: CreatedUser[]): void => {
+    setCreating(false)
+    setImporting(false)
+    setCredentials(users)
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+  }
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', search],
@@ -143,18 +206,44 @@ function UsersTab(): JSX.Element {
     <Stack gap="md">
       <Alert color="blue" variant="light">
         Admin IT hanya mengelola akun dan peran. Peran ini tidak dapat menilai EtD,
-        menghitung rekomendasi, menandatangani, atau mengunci keputusan. Kata sandi tidak
-        pernah ditetapkan oleh administrator: gunakan "Paksa ganti sandi" agar pengguna
-        menetapkannya sendiri saat masuk berikutnya.
+        menghitung rekomendasi, menandatangani, atau mengunci keputusan. Akun baru mendapat
+        kata sandi awal dari sistem yang ditampilkan sekali, dan pengguna wajib menggantinya
+        saat pertama kali masuk. Untuk pengguna yang lupa kata sandi, gunakan "Sandi awal baru".
       </Alert>
 
-      <TextInput
-        placeholder="Cari nama atau email..."
-        leftSection={<IconSearch size={16} />}
-        value={search}
-        onChange={(e) => setSearch(e.currentTarget.value)}
-        w={320}
+      <Group justify="space-between">
+        <TextInput
+          placeholder="Cari nama atau email..."
+          leftSection={<IconSearch size={16} />}
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+          w={320}
+        />
+        <Group gap="xs">
+          <Button
+            variant="light"
+            leftSection={<IconFileSpreadsheet size={16} />}
+            onClick={() => setImporting(true)}
+          >
+            Impor dari Excel
+          </Button>
+          <Button leftSection={<IconUserPlus size={16} />} onClick={() => setCreating(true)}>
+            Tambah Pengguna
+          </Button>
+        </Group>
+      </Group>
+
+      <CreateUserModal
+        opened={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(u) => showCredentials([u])}
       />
+      <ImportUsersModal
+        opened={importing}
+        onClose={() => setImporting(false)}
+        onCreated={showCredentials}
+      />
+      <CredentialsModal users={credentials} onClose={() => setCredentials(null)} />
 
       {usersQuery.isLoading ? (
         <Center py="xl">
@@ -174,7 +263,12 @@ function UsersTab(): JSX.Element {
             </Table.Thead>
             <Table.Tbody>
               {(usersQuery.data ?? []).map((u) => (
-                <UserRow key={u.id} user={u} isSelf={u.id === user?.id} />
+                <UserRow
+                  key={u.id}
+                  user={u}
+                  isSelf={u.id === user?.id}
+                  onCredentials={setCredentials}
+                />
               ))}
             </Table.Tbody>
           </Table>

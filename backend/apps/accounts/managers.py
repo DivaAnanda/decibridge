@@ -14,6 +14,14 @@ class UserManager(BaseUserManager["User"]):
 
     use_in_migrations = True
 
+    def get_by_natural_key(self, username: str) -> User:
+        # Accounts created from the admin screen are stored lowercase, and
+        # people type their address in any case at sign-in.
+        matches = list(self.filter(email__iexact=username)[:2])
+        if len(matches) == 1:
+            return matches[0]
+        return self.get(email=username)
+
     def _create_user(self, email: str, password: str | None, **extra_fields: Any) -> User:
         if not email:
             raise ValueError("Email is required")
