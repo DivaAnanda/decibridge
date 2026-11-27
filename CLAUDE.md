@@ -17,6 +17,42 @@ full run).**
   `UAT_*` (five gate fixtures), `HF_ARNI_ACEI_001` (old validation-workbook values, 11/11 QC),
   `HF_ARNI_ACEI_004` (locked, flagged `requires_remediation`, NEVER DELETE).
 
+### ROUND 7 (WhatsApp, 2026-11-26: Pak Anom adds ~30 pharmacists himself for a pilot) - built, not committed yet
+
+He asked for Railway access "untuk menambahkan user". User decision: give him an Admin IT account
+in the app instead (Railway holds billing and secrets) and let Admin IT create accounts from the web.
+
+As built:
+- `apps/accounts/provisioning.py`: `create_account` (generated 12-char first password,
+  `must_change_password=True`, email stored lowercase), `issue_temporary_password` for a
+  locked-out user. The first password leaves the server once, in the create/import/reissue
+  response (`Cache-Control: no-store`), never in the audit log.
+- Endpoints (Admin IT only): `POST /admin/users/` (one), `POST /admin/users/import/` (.xlsx/.csv;
+  without `commit` = preview with per-row errors; `commit=true` re-checks and creates all in one
+  transaction, 409 on a race), `GET /admin/users/import/template/`, `POST
+  /admin/users/{id}/temporary-password/` (not self, not staff/superuser). Parser in
+  `apps/accounts/user_import.py`: header aliases, role names or slugs (`;` for several), max
+  300 rows, 2 MB, 20 MB unpacked, 10 columns.
+- `apps/accounts/authentication.py` (`PasswordChangeGateAuthentication`, in settings): while
+  `must_change_password` is set only `/auth/me/`, `/auth/password/change/`, `/auth/logout/` work
+  (403 `password_change_required`). Tokens carry a password fingerprint (`apps/accounts/tokens.py`);
+  a password change or reissue blacklists refresh tokens and older access tokens get 401. The
+  change endpoint returns a fresh pair for the current session. Login ignores email case
+  (`UserManager.get_by_natural_key`).
+- Frontend: `pages/ChangePasswordPage.tsx` (`/ganti-kata-sandi`, forced by `ProtectedRoute`, also
+  in the user menu), Admin page buttons "Tambah Pengguna" / "Impor dari Excel" and per-row "Sandi
+  awal baru", `admin/CredentialsModal.tsx` (first passwords shown once; formula-safe CSV; the
+  unsaved-changes guard holds until it is downloaded or copied).
+- Dockerfile now passes `VITE_SHOW_DEMO_CREDENTIALS` (Railway variable `false` hides the demo
+  accounts on the login and landing pages).
+- **Production caution:** the login page publishes `adminit@test.local` with the demo password.
+  With account creation and password reissue, that account must be deactivated as soon as a real
+  admin account exists. `create_test_users` only sets `is_active` on creation, so it stays off.
+- Local pytest is blocked by Windows Smart App Control (psycopg DLL); run tests in the backend
+  container: `docker exec decibridge-backend python -m pytest -q --no-cov -p no:cacheprovider`.
+- Tests: `apps/accounts/tests/test_user_provisioning.py`, `test_account_security.py`,
+  `frontend/src/admin/credentials.test.ts`.
+
 ### ROUND 6 (`../Brief/Laporan Kendala Simpan EtD DeciBridge.docx`, tested 3 Nov on build 2efbd53) - DONE: a65d1e3, deployed 2026-11-12 (8d0cbf3, Railway deployment 13bc0898)
 
 Report: on the EtD tab an unsaved domain edit gave no warning on domain switch, looked identical
